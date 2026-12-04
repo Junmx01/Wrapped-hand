@@ -1,0 +1,20 @@
+{
+  "name": "rebobina-2026",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "assets": "node scripts/copiar-mediapipe.mjs",
+    "dev": "npm run assets && vite --host",
+    "build": "npm run assets && vite build"
+  },
+  "dependencies": {
+    "@fontsource/anton": "5.1.0",
+    "@fontsource/inter": "5.1.0",
+    "@mediapipe/tasks-vision": "1.1.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
