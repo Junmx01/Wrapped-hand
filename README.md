@@ -1,4 +1,4 @@
-# REBOBINA 2026 · v0.3.0
+# REBOBINA 2026 · v0.3.1
 
 Presentación en directo (16:9, proyector) del año musical de Junjie, controlada con gestos de la mano por la cámara del portátil y siempre también con teclado. Diseño Gráfico, 1r Màrqueting.
 
@@ -14,7 +14,8 @@ Sirve cualquier mano, izquierda o derecha. Se sigue la mano más grande del encu
 | Anterior | — | ← · RePág |
 | Revelar (artista n.º 1, abrir las carátulas) | Puño y luego abrir la mano | R |
 | Elegir mes / carátula, mover el disco | Mano abierta | ratón |
-| Música Cara B | — | M |
+| Dar la vuelta al disco (Cara A ↔ Cara B, cambia la música) | Girar la mano: palma = Cara B, dorso = Cara A | B |
+| Música on/off | — | M |
 | Guardar tarjeta (PNG 1080×1920) | — | S · botón «Guardar tarjeta» |
 | Pantalla completa · volver al inicio · cerrar Ajustes | — | F · 0 · Esc |
 
@@ -22,7 +23,9 @@ En móvil (sin cámara) se avanza tocando los dos tercios derechos.
 
 ## Ficheros personales
 
-No están en el repositorio. Se cargan en Ajustes › Ficheros locales y se guardan solo en ese navegador (IndexedDB): portada, fotos del túnel, carátulas de las 5 canciones (en orden de nombre) y la canción de la Cara B (mp3/m4a) con su título y artista. Quien abra la web sin cargarlos ve carátulas tipográficas.
+No están en el repositorio. Se cargan en Ajustes › Ficheros locales y se guardan solo en ese navegador (IndexedDB): portada, fotos del túnel, carátulas de las 5 canciones (en orden de nombre) y la canción de la Cara B (mp3/m4a) y, opcional, la de la Cara A, con título y artista.
+
+Ajustes también tiene: estilo de la mano en pantalla (contorno / rellena / oculta) y manos a detectar (1 por defecto: más rápido). Quien abra la web sin cargarlos ve carátulas tipográficas.
 
 Los datos (minutos, artistas, canciones, personalidad, insignias) están en `src/datos.ts`.
 

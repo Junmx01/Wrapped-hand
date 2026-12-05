@@ -21,6 +21,8 @@ export interface EstadoMano {
   pulgar: number;
   /** Tamaño aparente de la mano (más grande = más cerca). */
   tam: number;
+  /** +1 palma hacia la cámara … −1 dorso (suavizado): sirve para dar la vuelta al disco. */
+  cara: number;
 }
 
 export interface OpcionesGestos {
@@ -32,7 +34,7 @@ export interface OpcionesGestos {
 }
 
 export class Gestos {
-  estado: EstadoMano = { mano: null, pos: { x: 0.5, y: 0.5 }, apertura: 1, pulgar: 0, tam: 0 };
+  estado: EstadoMano = { mano: null, pos: { x: 0.5, y: 0.5 }, apertura: 1, pulgar: 0, tam: 0, cara: 1 };
   /** Registro para pruebas: cuántas veces se disparó cada acción. */
   cuenta = { siguiente: 0, revelar: 0 };
   private pulgarDesde = -1;
@@ -60,6 +62,7 @@ export class Gestos {
     e.pos.x += (p.x - e.pos.x) * k; e.pos.y += (p.y - e.pos.y) * k;
     e.apertura = h.features.openness;
     e.tam = h.features.size;
+    e.cara += (h.features.facing - e.cara) * 0.3;
 
     // Pulgar arriba mantenido → siguiente. Hay que soltarlo para volver a armarlo.
     if (h.pose === 'thumbs-up') {

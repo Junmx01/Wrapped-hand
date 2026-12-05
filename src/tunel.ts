@@ -32,8 +32,8 @@ export class Tunel {
   private proporcion: number;
 
   constructor(private lienzo: HTMLCanvasElement, fotos: string[]) {
-    this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.escena.background = new THREE.Color(PALETA[0]);
     this.escena.fog = new THREE.Fog(PALETA[0], 8, CONF.anillos * CONF.separacion * 0.9);

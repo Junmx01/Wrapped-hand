@@ -31,9 +31,8 @@ button, input { font: inherit; }
 
 /* Pantallas */
 #pantallas { position: absolute; inset: 0; z-index: 2; }
-.pantalla { position: absolute; inset: 0; padding: 8cqh 6cqw 7cqh; display: flex; opacity: 0; pointer-events: none;
-  transform: scale(1.03); transition: opacity .5s, transform .5s; }
-.pantalla.activa { opacity: 1; transform: none; pointer-events: auto; }
+.pantalla { position: absolute; inset: 0; padding: 8cqh 6cqw 7cqh; display: flex; opacity: 0; pointer-events: none; }
+.pantalla.activa { opacity: 1; pointer-events: auto; }
 .titular { font-family: Anton, Impact, var(--zh); text-transform: uppercase; line-height: .95; }
 .pista { position: absolute; left: 0; right: 0; bottom: 3.5cqh; text-align: center; font: 600 1.9cqh Inter; letter-spacing: .06em; opacity: .75; }
 .pista b { color: var(--lima); font-weight: 800; }
@@ -83,6 +82,7 @@ button, input { font: inherit; }
 .fila-r .barra { height: 7cqh; width: 0; background: var(--lila); color: var(--tinta); border-radius: 1cqh; display: flex; align-items: center;
   justify-content: space-between; padding: 0 1.5cqw; font: 800 3cqh var(--zh); white-space: nowrap; overflow: hidden; transition: width 1s cubic-bezier(.2,.8,.2,1); }
 .fila-r .barra small { font: 600 2cqh Inter; }
+.fila-r .barra em { font: italic 600 1.7cqh Inter; opacity: .7; margin-left: 1cqw; }
 
 /* 3 · personalidad */
 .p3 { flex-direction: column; justify-content: center; align-items: center; text-align: center; background: radial-gradient(circle, #213a10, var(--fondo) 65%); }
@@ -101,6 +101,7 @@ button, input { font: inherit; }
 .p4.derecha { align-items: flex-end; text-align: right; }
 .p4 .cancion b { display: block; font: 800 7cqh var(--zh); }
 .p4 .cancion span { font: 600 3cqh var(--zh); opacity: .8; }
+.p4 .cancion em { display: block; font: italic 600 3cqh Inter; color: var(--lila); margin: .5cqh 0 1cqh; }
 .p4 .cancion i { font: 400 5cqh Anton; font-style: normal; color: var(--lima); }
 
 /* 5 · tarjeta */
@@ -109,12 +110,12 @@ button, input { font: inherit; }
 .p5 .lado .titular { font-size: 7cqh; }
 .p5 .lado p { font: 600 2.2cqh Inter; opacity: .85; }
 .tarjeta { position: relative; height: 92cqh; aspect-ratio: 9 / 16; background: var(--coral); border-radius: 2cqh; overflow: hidden; color: var(--tinta);
-  padding: 3.5cqh 3cqh; display: flex; flex-direction: column; gap: 1.6cqh; box-shadow: 0 3cqh 8cqh rgba(0,0,0,.6);
+  padding: 3cqh 3cqh 2.6cqh; display: flex; flex-direction: column; gap: 1.1cqh; box-shadow: 0 3cqh 8cqh rgba(0,0,0,.6);
   transform: rotateY(-90deg) scale(.8); opacity: 0; transition: transform 1s cubic-bezier(.2,.9,.2,1.1), opacity .6s; }
 .p5.activa .tarjeta { transform: none; opacity: 1; }
 .tarjeta .circ { position: absolute; border-radius: 50%; z-index: 0; }
 .tarjeta > :not(.circ) { position: relative; z-index: 1; }
-.tarjeta .tapa { position: relative; width: 74%; aspect-ratio: 1; }
+.tarjeta .tapa { position: relative; width: 62%; aspect-ratio: 1; }
 .tarjeta .tapa img { position: relative; z-index: 2; width: 100%; height: 100%; object-fit: cover; border-radius: .8cqh; box-shadow: 0 1cqh 3cqh rgba(0,0,0,.4); }
 .tarjeta .disco { position: absolute; z-index: 1; top: 4%; left: 34%; width: 92%; aspect-ratio: 1; border-radius: 50%;
   background: repeating-radial-gradient(circle, #151515 0 1.2px, #262626 1.2px 2.6px); box-shadow: 0 0 2cqh rgba(0,0,0,.5);
@@ -124,11 +125,12 @@ button, input { font: inherit; }
 @keyframes girar { to { transform: rotate(360deg); } }
 .tarjeta .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4cqh 2cqh; }
 .tarjeta h4 { font: 800 1.5cqh Inter; text-transform: uppercase; letter-spacing: .05em; }
-.tarjeta ol { list-style: none; font: 800 1.75cqh var(--zh); color: var(--crema); line-height: 1.45; }
+.tarjeta ol { list-style: none; font: 800 1.6cqh var(--zh); color: var(--crema); line-height: 1.35; }
 .tarjeta ol li span { opacity: .6; margin-right: .5em; color: var(--tinta); }
-.tarjeta .grande { font: 400 4.2cqh Anton; color: var(--crema); }
+.tarjeta ol li em { display: block; margin: -.3cqh 0 .2cqh 1.1em; font: italic 600 1.05cqh Inter; color: var(--tinta); opacity: .75; line-height: 1.2; }
+.tarjeta .grande { font: 400 3.8cqh Anton; color: var(--crema); line-height: 1; }
 .insignias { display: flex; justify-content: space-between; perspective: 60cqh; }
-.insignia { width: 31%; aspect-ratio: 1; border-radius: 50%; background: var(--tinta); color: var(--crema); display: flex; flex-direction: column;
+.insignia { width: 26%; aspect-ratio: 1; border-radius: 50%; background: var(--tinta); color: var(--crema); display: flex; flex-direction: column;
   align-items: center; justify-content: center; text-align: center; transform: rotateY(180deg) scale(.6); opacity: 0;
   transition: transform .9s cubic-bezier(.2,.9,.3,1.3), opacity .3s, box-shadow .6s; }
 .insignia b { font: 800 1.35cqh Inter; text-transform: uppercase; color: var(--lima); }
@@ -152,7 +154,7 @@ button, input { font: inherit; }
 #panel h4 { margin-top: 8px; font-size: 13px; color: var(--lima); }
 #panel label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #panel input[type=range] { flex: 1; }
-#panel input[type=text] { flex: 1; min-width: 0; background: #1c1330; border: 1px solid #3a2d55; color: var(--crema); border-radius: 6px; padding: 4px 8px; }
+#panel select, #panel input[type=text] { flex: 1; min-width: 0; background: #1c1330; border: 1px solid #3a2d55; color: var(--crema); border-radius: 6px; padding: 4px 8px; }
 #panel .fila { background: #1c1330; color: var(--crema); border: 1px solid #3a2d55; border-radius: 8px; padding: 8px 10px; text-align: left; cursor: pointer; }
 #panel .fila:hover { border-color: var(--lima); }
 #estadoFicheros { font-size: 12px; opacity: .8; line-height: 1.5; }

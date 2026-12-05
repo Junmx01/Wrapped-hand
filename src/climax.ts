@@ -14,7 +14,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { EstadoMano } from './gestos';
 
-export interface Cancion { titulo: string; artista: string }
+export interface Cancion { titulo: string; artista: string; es?: string }
 
 const PALETA = ['#F2994A', '#4C6FFF', '#C6FF3D', '#FF5A4E', '#A98BFF'];
 const FUENTE_ZH = "'Microsoft YaHei','PingFang SC','Noto Sans SC','Noto Sans CJK SC',sans-serif";
@@ -34,6 +34,12 @@ interface Carta {
 
 export class Climax {
   paso = 0;
+  /** Cara visible del disco en el paso 2; la cambia la mano (palma/dorso) o la tecla B. */
+  cara: 'A' | 'B' = 'B';
+  onCara: (c: 'A' | 'B') => void = () => {};
+  private caraManual: 'A' | 'B' | null = null;
+  private manoAlVoltear: 'A' | 'B' | null = null;
+  private manoAhora: 'A' | 'B' | null = null;
   activo = 0;              // carátula elegida en el paso 1
   onActivo: (i: number) => void = () => {};
   private renderer: THREE.WebGLRenderer;
@@ -44,6 +50,8 @@ export class Climax {
   private cartas: Carta[] = [];
   private vinilo = new THREE.Group();   // posición e inclinación
   private giro = new THREE.Group();     // rotación propia del disco
+  private volteo = new THREE.Group();   // dar la vuelta al disco (cara A / cara B)
+  private matEtiquetaA = new THREE.MeshBasicMaterial({ toneMapped: false });
   private matDisco: THREE.MeshPhysicalMaterial;
   private matEtiqueta: THREE.MeshBasicMaterial;
   private aro: THREE.Mesh;
@@ -57,7 +65,7 @@ export class Climax {
 
   constructor(private lienzo: HTMLCanvasElement, private canciones: Cancion[]) {
     this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
+    this.renderer.setPixelRatio(1); // con bloom, más resolución apenas se nota y cuesta mucho en gráficos integrados
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.escena.background = new THREE.Color('#0B0614');
     const pm = new THREE.PMREMGenerator(this.renderer);
@@ -88,11 +96,14 @@ export class Climax {
     const etiqueta = new THREE.Mesh(new THREE.CircleGeometry(0.5, 64), this.matEtiqueta);
     etiqueta.position.z = 0.02;
     this.aro = new THREE.Mesh(new THREE.TorusGeometry(1.47, 0.018, 8, 160), new THREE.MeshBasicMaterial({ color: '#C6FF3D', toneMapped: false, transparent: true, opacity: 0 }));
-    this.giro.add(disco, etiqueta, this.aro);
+    const etiquetaA = new THREE.Mesh(new THREE.CircleGeometry(0.5, 64), this.matEtiquetaA);
+    etiquetaA.position.z = -0.02; etiquetaA.rotation.y = Math.PI;
+    this.giro.add(disco, etiqueta, etiquetaA, this.aro);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(texturaHalo()), transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, opacity: 0, toneMapped: false }));
     halo.scale.set(6.5, 6.5, 1); halo.position.z = -0.4; this.halo = halo;
-    this.vinilo.add(this.giro, halo);
+    this.volteo.add(this.giro);
+    this.vinilo.add(this.volteo, halo);
     this.escena.add(this.vinilo);
 
     // --- carátulas: 5 canciones + tu portada (índice 5) ---
@@ -136,6 +147,9 @@ export class Climax {
       c.etiqueta = new THREE.CanvasTexture(esPortada ? etiquetaPortada(img) : etiquetaCancion(this.canciones[i], c.color.getStyle()));
       c.etiqueta.colorSpace = THREE.SRGBColorSpace;
     });
+    this.matEtiquetaA.map?.dispose();
+    const ta = new THREE.CanvasTexture(etiquetaPortada(portada, 'A')); ta.colorSpace = THREE.SRGBColorSpace;
+    this.matEtiquetaA.map = ta; this.matEtiquetaA.needsUpdate = true;
     this.aplicarDisco(this.paso >= 2 ? 5 : this.activo);
   }
 
@@ -146,8 +160,12 @@ export class Climax {
     this.matEtiqueta.map = this.cartas[i].etiqueta; this.matEtiqueta.needsUpdate = true;
   }
 
+  /** Tecla B: da la vuelta al disco (manda sobre la mano hasta que la mano cambie de cara). */
+  voltear() { this.caraManual = this.cara === 'B' ? 'A' : 'B'; this.manoAlVoltear = this.manoAhora; this.ponerCara(this.caraManual); }
+  private ponerCara(c: 'A' | 'B') { if (c !== this.cara) { this.cara = c; this.onCara(c); } }
+
   reiniciar() {
-    this.paso = 0; this.activo = 0; this.destello = 0;
+    this.paso = 0; this.activo = 0; this.destello = 0; this.cara = 'B'; this.caraManual = null; this.volteo.rotation.y = 0;
     this.cartas.forEach((c, i) => {
       c.grupo.position.set(0, -9, -2); c.grupo.rotation.set(0, 0, (i - 2.5) * 0.05);
     });
@@ -236,6 +254,19 @@ export class Climax {
     this.vel = lerp(this.vel, this.paso === 0 ? 0.4 : this.paso >= 2 ? 2.6 + nivel * 3 : 1.8, k);
     this.giro.rotation.z -= this.vel * dt;
 
+    // dar la vuelta: el disco sigue el giro de la mano (palma = cara B, dorso = cara A), con histéresis
+    let anguloObj = this.cara === 'A' ? Math.PI : 0;
+    if (this.paso === 2 && hayMano) {
+      const f = Math.max(-1, Math.min(1, e.cara));
+      const deMano: 'A' | 'B' | null = f < -0.25 ? 'A' : f > 0.25 ? 'B' : null;
+      // la tecla B manda hasta que la mano cambie de cara respecto a cuando se pulsó
+      if (deMano) this.manoAhora = deMano;
+      if (this.caraManual && deMano && this.manoAlVoltear && deMano !== this.manoAlVoltear) this.caraManual = null;
+      if (!this.caraManual) { if (deMano) this.ponerCara(deMano); anguloObj = ((1 - f) / 2) * Math.PI; }
+    }
+    if (this.paso < 2) anguloObj = 0;
+    this.volteo.rotation.y = lerp(this.volteo.rotation.y, anguloObj, 1 - Math.exp(-dt * 10));
+
     // partículas: suben despacio y laten con los graves
     const pm = this.particulas.material as THREE.PointsMaterial;
     pm.size = 0.04 + nivel * 0.08;
@@ -295,8 +326,9 @@ function texturaCaratula(img: HTMLImageElement | null, c: Cancion | undefined, i
   x.fillStyle = g; x.fillRect(0, 0, 1024, 1024);
   x.fillStyle = 'rgba(255,244,224,.12)'; x.beginPath(); x.arc(780, 260, 330, 0, 7); x.fill();
   x.fillStyle = '#FFF4E0'; x.font = "400 300px Anton, Impact, sans-serif"; x.fillText(`#${i + 1}`, 70, 360);
-  x.font = `800 120px ${FUENTE_ZH}`; x.fillText(c?.titulo ?? '', 70, 760, 880);
-  x.font = `600 64px ${FUENTE_ZH}`; x.globalAlpha = 0.8; x.fillText(c?.artista ?? '', 74, 860, 880);
+  x.font = `800 120px ${FUENTE_ZH}`; x.fillText(c?.titulo ?? '', 70, 700, 880);
+  if (c?.es) { x.font = 'italic 600 46px Inter, sans-serif'; x.fillText(c.es, 74, 780, 880); }
+  x.font = `600 60px ${FUENTE_ZH}`; x.globalAlpha = 0.8; x.fillText(c?.artista ?? '', 74, 870, 880);
   x.globalAlpha = 0.6; x.font = '600 34px Inter, sans-serif'; x.fillText('REBOBINA 2026 · CARA A', 74, 960);
   return cv;
 }
@@ -335,7 +367,7 @@ function etiquetaCancion(c: Cancion | undefined, color: string) {
   return cv;
 }
 
-export function etiquetaPortada(img: HTMLImageElement | null) {
+export function etiquetaPortada(img: HTMLImageElement | null, cara: 'A' | 'B' = 'B') {
   const [cv, x] = lienzo(512);
   x.save(); x.beginPath(); x.arc(256, 256, 256, 0, 7); x.clip();
   if (img) {
@@ -346,7 +378,7 @@ export function etiquetaPortada(img: HTMLImageElement | null) {
   x.restore();
   x.fillStyle = 'rgba(11,6,20,.55)'; x.lineWidth = 56; x.strokeStyle = 'rgba(11,6,20,.55)';
   x.beginPath(); x.arc(256, 256, 228, 0, 7); x.stroke();
-  textoCircular(x, ' JUNJIE · CARA B · REBOBINA 2026 ·', 214, 512, '#FFF4E0');
+  textoCircular(x, ` JUNJIE · CARA ${cara} · REBOBINA 2026 ·`, 214, 512, cara === 'A' ? '#C6FF3D' : '#FFF4E0');
   x.fillStyle = '#0B0614'; x.beginPath(); x.arc(256, 256, 16, 0, 7); x.fill();
   return cv;
 }

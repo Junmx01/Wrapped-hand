@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0B0614" />
-  <title>REBOBINA 2026 · v0.3.0</title>
+  <title>REBOBINA 2026 · v0.3.1</title>
   <script type="module" src="./src/main.ts"></script>
 </head>
 <body>
@@ -25,6 +25,8 @@
       <h3>Ajustes</h3>
       <label><input type="checkbox" id="chkCamara" /> Ver la cámara</label>
       <label><input type="checkbox" id="chkFps" /> Mostrar FPS</label>
+      <label>Mano en pantalla <select id="selMano"><option value="contorno">Contorno</option><option value="rellena">Rellena (grande)</option><option value="oculta">Oculta</option></select></label>
+      <label>Manos a detectar <select id="selManos"><option value="1">1 (más rápido)</option><option value="2">2</option></select></label>
       <label>Pulgar arriba (ms) <input type="range" id="selPulgar" min="400" max="1000" step="50" value="600" /><output id="outPulgar">600</output></label>
       <label>Tamaño mínimo de mano <input type="range" id="selTam" min="0.02" max="0.2" step="0.01" value="0.06" /><output id="outTam">0.06</output></label>
       <label>Velocidad del túnel <input type="range" id="selVel" min="0.3" max="2.5" step="0.1" value="1" /></label>
@@ -32,13 +34,16 @@
       <button class="fila" data-carga="portada">Portada (1 imagen)</button>
       <button class="fila" data-carga="fotos">Fotos del túnel (varias)</button>
       <button class="fila" data-carga="caratulas">Carátulas de las 5 canciones (en orden)</button>
-      <button class="fila" data-carga="caraB">Cara B (mp3 o m4a)</button>
+      <button class="fila" data-carga="caraB">Cara B: canción para la clase (mp3 o m4a)</button>
       <label>Cara B · canción <input type="text" id="txtCaraBTitulo" placeholder="Título" /></label>
       <label>Cara B · artista <input type="text" id="txtCaraBArtista" placeholder="Artista" /></label>
+      <button class="fila" data-carga="caraA">Cara A: al dar la vuelta al disco (mp3 o m4a)</button>
+      <label>Cara A · canción <input type="text" id="txtCaraATitulo" placeholder="等一场大雨" /></label>
+      <label>Cara A · artista <input type="text" id="txtCaraAArtista" placeholder="苏星婕" /></label>
       <div id="estadoFicheros"></div>
       <button class="fila" id="btnBorrar">Borrar ficheros locales</button>
       <button class="fila" id="btnReiniciar">Volver al principio</button>
-      <p class="ayuda">Teclado: → / Espacio / AvPág siguiente · ← / RePág anterior · R revelar · M música · S guardar tarjeta · F pantalla completa · 0 inicio</p>
+      <p class="ayuda">Teclado: → / Espacio / AvPág siguiente · ← / RePág anterior · R revelar · M música · B dar la vuelta al disco · S guardar tarjeta · F pantalla completa · 0 inicio</p>
       <p class="ayuda" id="version"></p>
       <input type="file" id="inFichero" hidden />
     </aside>
