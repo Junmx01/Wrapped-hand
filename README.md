@@ -1,27 +1,30 @@
-# REBOBINA 2026 · v0.2.0
+# REBOBINA 2026 · v0.3.0
 
-Resumen del año en formato story (portada con túnel de fotos + 5 pantallas + tarjeta resumen final), controlado con gestos de la mano por la cámara, con teclado, ratón o toque. Diseño Gráfico, 1r Màrqueting.
+Presentación en directo (16:9, proyector) del año musical de Junjie, controlada con gestos de la mano por la cámara del portátil y siempre también con teclado. Diseño Gráfico, 1r Màrqueting.
+
+Pantallas: 0 portada (túnel de fotos) · 1 minutos · 2 artista n.º 1 · 3 personalidad · 4 clímax 3D (carátulas en abanico y disco flotando en la mano, con la Cara B) · 5 tarjeta resumen con insignias.
 
 ## Controles
 
-| Acción | Gesto | Sin cámara |
+Sirve cualquier mano, izquierda o derecha. Se sigue la mano más grande del encuadre; las manos muy pequeñas se ignoran (Ajustes › Tamaño mínimo de mano).
+
+| Acción | Gesto | Teclado / mando |
 |---|---|---|
-| Siguiente pantalla | Deslizar la mano a la izquierda | → · tocar los dos tercios derechos |
-| Pantalla anterior | Deslizar la mano a la derecha | ← · tocar el tercio izquierdo |
-| Portada: girar y acelerar el túnel | Mover la mano a los lados · acercarla a la cámara | Ajustes › Velocidad |
-| Pantalla 2: ver los minutos de cada mes | Mover la mano por encima de las barras | Pasar el ratón por las barras |
-| Pantalla 3: revelar el artista n.º 1 | Cerrar el puño y abrirlo | Espacio · clic en el nombre |
-| Pantalla 6: confeti | Aplaudir o pulgar arriba | Espacio |
-| Tarjeta final: guardar PNG 1080×1920 | Aplaudir o pulgar arriba | Espacio · botón «Guardar tarjeta» |
-| Pantalla completa | — | F |
+| Siguiente (en el clímax: siguiente paso) | Pulgar arriba mantenido ~0,6 s (se llena un anillo) | → · Espacio · AvPág |
+| Anterior | — | ← · RePág |
+| Revelar (artista n.º 1, abrir las carátulas) | Puño y luego abrir la mano | R |
+| Elegir mes / carátula, mover el disco | Mano abierta | ratón |
+| Música Cara B | — | M |
+| Guardar tarjeta (PNG 1080×1920) | — | S · botón «Guardar tarjeta» |
+| Pantalla completa · volver al inicio · cerrar Ajustes | — | F · 0 · Esc |
 
-La cámara se activa con el botón «Activar gestos» de la portada. El vídeo se procesa en el navegador y no sale del dispositivo. Necesita https o localhost (GitHub Pages ya es https).
+En móvil (sin cámara) se avanza tocando los dos tercios derechos.
 
-## Cambiar los datos
+## Ficheros personales
 
-Todo está en `src/datos.ts`: minutos, minutos por mes, artistas y horas, canciones, género, personalidad y fotos del túnel. La portada de la tarjeta final es un fotograma del túnel. Los valores entre corchetes son marcadores.
+No están en el repositorio. Se cargan en Ajustes › Ficheros locales y se guardan solo en ese navegador (IndexedDB): portada, fotos del túnel, carátulas de las 5 canciones (en orden de nombre) y la canción de la Cara B (mp3/m4a) con su título y artista. Quien abra la web sin cargarlos ve carátulas tipográficas.
 
-Fotos del túnel: copiarlas a `public/fotos/` y poner las rutas en `fotos: ['fotos/01.jpg', …]`. Para probar sin tocar el código: Ajustes › «Cargar fotos del túnel…» (solo en ese navegador, no se suben).
+Los datos (minutos, artistas, canciones, personalidad, insignias) están en `src/datos.ts`.
 
 ## Desarrollo
 

@@ -1,138 +1,132 @@
 /**
- * REBOBINA 2026 · v0.2.0 (2026-12-04)
- * Resumen del año en 6 pantallas tipo story + portada con túnel de fotos.
- * Control: gestos (cámara, opcional), teclado, ratón o toque. Los datos están en src/datos.ts.
+ * REBOBINA 2026 · v0.3.0 (2026-12-05)
+ * Presentación en directo para clase, 16:9, controlada con gestos (y siempre con teclado).
+ * Pantallas: 0 portada · 1 minutos · 2 artistas · 3 personalidad · 4 clímax 3D · 5 tarjeta.
+ * Los ficheros personales (portada, fotos, carátulas, Cara B) se cargan en Ajustes y se guardan
+ * solo en este navegador (IndexedDB). El repositorio público no contiene ninguno.
  */
 import './style.css';
-import { createHands, toScreen, drawHand, syntheticHand, SYNTHETIC_POSES, type GestureFrame, type Region } from './hand-gesture-kit';
-import { DATOS, CUERPO } from './datos';
+import QRCode from 'qrcode';
+import { createHands, drawHand, syntheticHand, SYNTHETIC_POSES, fromScreen, type GestureFrame } from './hand-gesture-kit';
+import { DATOS } from './datos';
 import { Tunel } from './tunel';
+import { Gestos, REGION } from './gestos';
+import { ManoGrande } from './mano';
+import { CaraB } from './audio';
+import { Climax, texturaPortada, etiquetaPortada } from './climax';
+import * as almacen from './almacen';
 
-const VERSION = 'v0.2.0';
+const VERSION = 'v0.3.0';
 console.log(`%cREBOBINA 2026 ${VERSION}`, 'color:#C6FF3D;font-weight:bold');
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
-const marco = $('#marco');
-/** Miles con punto siempre (toLocaleString('es-ES') no agrupa los números de 4 cifras). */
+const escenario = $('#escenario');
 const fmt = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const MESES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
 const MESES_LARGO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-const esMarcador = (s: string) => /^\[.*\]$/.test(s.trim());
+const tactil = matchMedia('(pointer: coarse)').matches;
+const pista = (txt: string) => `<div class="pista">${tactil ? 'Toca a la derecha para seguir' : txt}</div>`;
 
-/* ---------- Iconos de línea para las pistas (sin emojis) ---------- */
-const ICONO = {
-  deslizar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8H6l3-3M6 8l3 3"/><path d="M8 21v-6a2 2 0 0 1 4 0v-2a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v3a5 5 0 0 1-5 5h-3"/></svg>',
-  puno: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="13" height="10" rx="4"/><path d="M9 8v3M12.5 8v3M5 13h4"/></svg>',
-  mano: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg>',
-  aplauso: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M6 5l2 2M18 5l-2 2"/><path d="M8 21l-3-6a2 2 0 0 1 3.5-2L10 15V10a2 2 0 0 1 4 0v4l1-1a2 2 0 0 1 3 2.6L15 21"/></svg>',
-};
-const pista = (icono: string, texto: string) => `<div class="pista">${icono}<span>${texto}</span></div>`;
-
-const blob = (x: number, y: number, t: number, c1: string, c2: string) =>
-  `<div class="blob" style="left:${x}cqw;top:${y}cqw;width:${t}cqw;height:${t * 0.8}cqw;background:radial-gradient(circle at 30% 30%,${c1},${c2} 70%,transparent 72%)"></div>`;
-const destello = (x: number, y: number, c: string, d = 0) =>
-  `<svg class="destello" style="left:${x}cqw;top:${y}cqw;color:${c};animation-delay:${d}s" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0l2.2 9.8L24 12l-9.8 2.2L12 24l-2.2-9.8L0 12l9.8-2.2z"/></svg>`;
+const maxMes = Math.max(...DATOS.minutosPorMes), picoIdx = DATOS.minutosPorMes.indexOf(maxMes);
+const horas = DATOS.minutosTotales / 60, dias = horas / 24;
+const coma = (n: number, d = 1) => n.toFixed(d).replace('.', ',');
 
 /* ---------- Pantallas ---------- */
-const picoIdx = DATOS.minutosPorMes.indexOf(Math.max(...DATOS.minutosPorMes));
-const mesPico = esMarcador(DATOS.mesPico) ? MESES_LARGO[picoIdx] : DATOS.mesPico;
-const maxMes = Math.max(...DATOS.minutosPorMes);
-const maxHoras = DATOS.artistas[0].horas;
-
-const PANTALLAS: string[] = [
-  /* 0 · portada */
-  `<section class="pantalla p0" data-n="0">
-    <div class="gracias">GRACIAS</div>
-    <div class="anio">${String(DATOS.anioDesde).slice(0, 3)}<span class="digito"><span class="rueda"><span>${String(DATOS.anioDesde).slice(3)}</span><span>${String(DATOS.anioHasta).slice(3)}</span></span></span></div>
-    <div class="sub">Un año entero. Desliza para rebobinar.</div>
+const PANTALLAS = [
+  `<section class="pantalla p0">
+    <div class="marca">REBOBINA</div>
+    <div class="anio">202<span class="digito"><span class="rueda"><span>5</span><span>6</span></span></span></div>
+    <div class="sub">Un año entero de música, rebobinado.</div>
     <div class="acciones">
-      <button class="btn-prim" id="btnGestos">Activar gestos</button>
-      <div class="nota">La cámara solo se usa aquí: el vídeo no sale de tu dispositivo.</div>
+      ${tactil ? '' : '<button class="btn-prim" id="btnGestos">Activar gestos</button>'}
+      <div class="nota">La cámara solo se usa aquí: el vídeo no sale de este ordenador.</div>
       <div class="aviso" id="avisoCamara" hidden></div>
     </div>
+    ${pista('<b>Pulgar arriba</b> para empezar')}
   </section>`,
 
-  /* 1 · minutos y meses */
-  `<section class="pantalla p1" data-n="1">
-    ${blob(62, -6, 48, '#FF5A4E', '#A98BFF')}${destello(8, 18, '#221C2C55')}
-    <div class="titular peq">Este año escuchaste</div>
-    <div class="cifra" data-contar="${DATOS.minutosTotales}">${DATOS.minutosTotales}</div>
-    <div class="titular med">minutos de música</div>
-    <div class="frase">Eso son ${DATOS.diasSeguidos} días seguidos sin parar.</div>
-    <div class="grafico">
-      <div class="etq-pico" id="etqMes">Mes pico: ${mesPico}</div>
-      <div class="barras">${DATOS.minutosPorMes.map((m, i) =>
-        `<div class="b${i === picoIdx ? ' pico' : ''}" data-h="${(m / maxMes) * 100}" data-i="${i}" title="${MESES_LARGO[i]}: ${fmt(m)} min"></div>`).join('')}</div>
+  `<section class="pantalla p1">
+    <div class="izq">
+      <div class="titular">Este año escuché</div>
+      <div class="cifra" data-contar="${DATOS.minutosTotales}">${fmt(DATOS.minutosTotales)}</div>
+      <div class="titular">minutos de música</div>
+      <div class="frase">≈ ${Math.round(horas)} horas · ${coma(dias)} días sin parar</div>
+      <div class="nota" style="margin-top:2cqh">${DATOS.fuente}</div>
+    </div>
+    <div class="der">
+      <div class="etq" id="etqMes">Mes pico: ${MESES_LARGO[picoIdx]}</div>
+      <div class="barras">${DATOS.minutosPorMes.map((m, i) => `<div class="b${i === picoIdx ? ' pico' : ''}" data-h="${(m / maxMes) * 100}"></div>`).join('')}</div>
       <div class="meses">${MESES.map((m) => `<span>${m}</span>`).join('')}</div>
     </div>
-    ${pista(ICONO.mano, 'Mueve la mano por los meses')}
+    ${pista('Mueve la <b>mano abierta</b> por los meses · <b>pulgar arriba</b> para seguir')}
   </section>`,
 
-  /* 2 · artistas */
-  `<section class="pantalla p2" data-n="2">
-    ${blob(70, 4, 40, '#A98BFF', '#12081F')}${blob(-20, 160, 50, '#FF5A4E', '#12081F')}${destello(85, 75, '#C6FF3D', .4)}
-    <div class="titular peq">Tu artista n.º 1</div>
-    <div class="top1">${DATOS.artistas[0].nombre}</div>
-    <div class="horas">${DATOS.artistas[0].horas} horas juntos</div>
-    <div class="ranking">${DATOS.artistas.slice(1).map((a, i) =>
-      `<div class="fila"><span class="n">#${i + 2}</span><div class="barra" data-w="${40 + 60 * (a.horas / maxHoras)}">${a.nombre}</div></div>`).join('')}</div>
-    <div class="genero"><b>Género estrella:</b><span>${DATOS.generoEstrella}</span></div>
-    ${pista(ICONO.puno, 'Cierra el puño y ábrelo para revelar')}
-  </section>`,
-
-  /* 3 · sobreviviste */
-  `<section class="pantalla p3" data-n="3">
-    ${blob(-25, 40, 55, '#A98BFF', '#FF5A4E')}${blob(75, 120, 45, '#A98BFF', '#FF5A4E')}${destello(86, 20, '#C6FF3D')}
-    <div class="titular peq">¡Felicidades!<br>Sobreviviste ${DATOS.anioDesde}</div>
-    <div class="cifra" data-contar="${CUERPO.dias}">${CUERPO.dias}</div>
-    <div class="unidad">días</div>
-    <div class="caja lila"><span data-contar="${CUERPO.horas}">${fmt(CUERPO.horas)}</span> horas</div>
-    <div class="caja lima"><span data-contar="${CUERPO.minutos}">${fmt(CUERPO.minutos)}</span> minutos</div>
-    <div class="frase">Sin pausa. Ni un solo día libre.</div>
-  </section>`,
-
-  /* 4 · cuerpo */
-  `<section class="pantalla p4" data-n="4">
-    ${blob(-18, -6, 45, '#FF5A4E', '#C6FF3D')}${destello(6, 40, '#FFF4E0')}${destello(88, 150, '#FFF4E0', .8)}
-    <div class="tarjeta osc"><b>Latidos del corazón:</b><span class="latido">~${fmt(Math.round(CUERPO.latidos / 1e5) * 1e5)}</span></div>
-    <div class="tarjeta cre"><b>Horas durmiendo (o eso dices):</b><span>~${fmt(CUERPO.horasSueno)}</span></div>
-    <div class="tarjeta osc2"><b>Respiraciones:</b><span>~${fmt(Math.round(CUERPO.respiraciones / 1e5) * 1e5)}</span></div>
-    <div class="cero"><span>0</span><b>días libres para tu corazón</b></div>
-  </section>`,
-
-  /* 5 · personalidad */
-  `<section class="pantalla p5" data-n="5">
-    ${blob(-20, 8, 60, '#A98BFF', '#FF5A4E')}${blob(60, 140, 60, '#FF5A4E', '#A98BFF')}
-    <canvas class="nieve"></canvas>
-    <div class="titular peq">Tu personalidad ${DATOS.anioDesde}:</div>
-    <div class="perso">${DATOS.personalidad}</div>
-    <div class="cierre">Feliz Navidad,<br><em>gracias por escuchar.</em><br>Nos vemos en <i>${DATOS.anioHasta}.</i></div>
-    ${pista(ICONO.aplauso, 'Aplaude o pulgar arriba')}
-  </section>`,
-
-  /* 6 · tarjeta resumen (la que se comparte) */
-  `<section class="pantalla p6" data-n="6">
-    <div class="circ" style="left:-20cqw;top:-17cqw;width:57cqw;height:57cqw;background:var(--lila)"></div>
-    <div class="circ" style="left:72cqw;top:-13cqw;width:39cqw;height:39cqw;background:var(--lima)"></div>
-    <div class="circ" style="left:-15cqw;top:152cqw;width:39cqw;height:39cqw;background:var(--lila)"></div>
-    <div class="portada"><img id="imgPortada" alt=""></div>
-    <div class="cols">
-      <div><h4>Top artistas</h4><ol>${DATOS.artistas.map((a) => `<li>${a.nombre}</li>`).join('')}</ol></div>
-      <div><h4>Top canciones</h4><ol>${DATOS.canciones.map((c) => `<li>${c}</li>`).join('')}</ol></div>
-      <div><h4>Minutos escuchados</h4><b>${DATOS.minutosTotales}</b></div>
-      <div><h4>Género top</h4><b>${DATOS.generoEstrella}</b></div>
+  `<section class="pantalla p2">
+    <div class="izq">
+      <div class="titular peq">Mi artista n.º 1</div>
+      <div class="top1">${DATOS.artistas[0].nombre}</div>
+      <div class="veces">${DATOS.artistas[0].veces} reproducciones</div>
     </div>
-    <div class="pie"><span>REBOBINA ${DATOS.anioDesde}</span><button class="btn-prim peq" id="btnTarjeta">Guardar tarjeta</button></div>
+    <div class="ranking">${DATOS.artistas.slice(1).map((a, i) =>
+      `<div class="fila-r"><span class="n">#${i + 2}</span><div class="barra" data-w="${45 + 55 * (a.veces / DATOS.artistas[0].veces)}">${a.nombre}<small>${a.veces}</small></div></div>`).join('')}</div>
+    ${pista('<b>Puño</b> y luego <b>abre la mano</b> para revelar')}
+  </section>`,
+
+  `<section class="pantalla p3">
+    <div class="titular peq">Mi personalidad musical</div>
+    <div class="perso">${DATOS.personalidad}</div>
+    <div class="edades">
+      <div>Edad musical<b>${coma(DATOS.edadMusical)}</b></div>
+      <div>Edad real<b>${DATOS.edadReal}</b></div>
+    </div>
+    <div class="chiste">Mi oído va ${coma(DATOS.edadMusical - DATOS.edadReal)} años por delante de mí.</div>
+    ${pista('<b>Pulgar arriba</b> para seguir')}
+  </section>`,
+
+  `<section class="pantalla p4">
+    <div class="tit" id="climaxTit"><small>CARA A</small>Mis 5 canciones</div>
+    <div class="cancion" id="climaxCancion"></div>
+    <div class="pista" id="climaxPista"></div>
+  </section>`,
+
+  `<section class="pantalla p5">
+    <div class="lado">
+      <div class="titular">Rebobina ${DATOS.anioDesde}</div>
+      <p>Gracias por escuchar.<br>Feliz Navidad y nos vemos en ${DATOS.anioHasta}.</p>
+      <button class="btn-prim" id="btnTarjeta">Guardar tarjeta</button>
+      <p class="nota">S guarda la tarjeta como imagen.</p>
+    </div>
+    <div class="tarjeta" id="tarjeta">
+      <div class="circ" style="left:-12%;top:-7%;width:55%;aspect-ratio:1;background:var(--lila)"></div>
+      <div class="circ" style="right:-10%;top:-4%;width:36%;aspect-ratio:1;background:var(--lima)"></div>
+      <div class="tapa"><div class="disco"><img id="imgEtiqueta" alt=""></div><img id="imgPortada" alt=""></div>
+      <div class="cols">
+        <div><h4>Top artistas</h4><ol>${DATOS.artistas.map((a, i) => `<li><span>${i + 1}</span>${a.nombre}</li>`).join('')}</ol></div>
+        <div><h4>Top canciones</h4><ol>${DATOS.canciones.map((c, i) => `<li><span>${i + 1}</span>${c.titulo}</li>`).join('')}</ol></div>
+        <div><h4>Minutos</h4><div class="grande">${fmt(DATOS.minutosTotales)}</div></div>
+        <div><h4>Personalidad</h4><div class="grande">${DATOS.personalidad}</div></div>
+      </div>
+      <div class="insignias">${DATOS.insignias.map((s) => `<div class="insignia"><b>${s.titulo}</b><span>${s.valor}</span></div>`).join('')}</div>
+      <div class="caraB" id="tarjetaCaraB"></div>
+      <div class="pie"><div><div class="marca">REBOBINA ${DATOS.anioDesde}</div><small>${DATOS.fuente} · ${VERSION}</small></div><img id="imgQR" alt=""></div>
+    </div>
+    <div class="lado"></div>
   </section>`,
 ];
 
 $('#pantallas').innerHTML = PANTALLAS.join('');
 const secciones = [...document.querySelectorAll<HTMLElement>('.pantalla')];
+const CLIMAX = 4, TARJETA = 5;
 $('#progreso').innerHTML = secciones.map(() => '<i></i>').join('');
 $('#version').textContent = `REBOBINA 2026 · ${VERSION}`;
+$('#versionBtn').textContent = VERSION;
 
-/* ---------- Túnel ---------- */
-const tunel = new Tunel($<HTMLCanvasElement>('#tunel'), DATOS.fotos);
+/* ---------- Motores ---------- */
+const tunel = new Tunel($<HTMLCanvasElement>('#tunel'), []);
+const climax = new Climax($<HTMLCanvasElement>('#c3d'), DATOS.canciones);
+const mano = new ManoGrande($<HTMLCanvasElement>('#mano'));
+const caraB = new CaraB();
+let imgPortada: HTMLImageElement | null = null;
 
 /* ---------- Navegación ---------- */
 let actual = -1;
@@ -142,222 +136,271 @@ function ir(n: number) {
   n = Math.max(0, Math.min(secciones.length - 1, n));
   if (n === actual) return;
   const antes = actual;
-  secciones.forEach((s, i) => {
-    s.classList.toggle('activa', i === n);
-    s.classList.toggle('sale-izq', i === antes && n > antes);
-    s.classList.toggle('sale-der', i === antes && n < antes);
-  });
+  secciones.forEach((s, i) => s.classList.toggle('activa', i === n));
   actual = n;
+  escenario.dataset.p = String(n);
   [...$('#progreso').children].forEach((el, i) => { el.className = i < n ? 'hecho' : i === n ? 'actual' : ''; });
-  marco.classList.toggle('en-portada', n === 0);
   tunel.pausar(n !== 0);
-  alEntrar(n);
+  if (antes === CLIMAX && n < CLIMAX) { caraB.parar(); climax.reiniciar(); }
+  alEntrar(n, antes);
+  console.log(`[${VERSION}] pantalla ${n}`);
 }
 
-function alEntrar(n: number) {
-  const s = secciones[n];
-  if (n === 0) {
-    const p0 = s; p0.classList.remove('cambiado');
-    setTimeout(() => actual === 0 && p0.classList.add('cambiado'), 2200);
+/** «Siguiente»: pulgar arriba, flecha, espacio o mando de presentación. En el clímax avanza por pasos. */
+function siguiente() {
+  if (actual === CLIMAX) {
+    if (climax.paso < 2) { climax.irA(climax.paso + 1); pasoClimax(); return; }
+    if (climax.paso === 2) { climax.irA(3); pasoClimax(); setTimeout(() => actual === CLIMAX && ir(TARJETA), 900); return; }
+    return;
   }
+  if (actual === TARJETA) { confeti(160); encenderInsignias(); return; }
+  ir(actual + 1);
+}
+function anterior() {
+  if (actual === CLIMAX && climax.paso > 0 && climax.paso < 3) { climax.irA(climax.paso - 1); pasoClimax(); return; }
+  if (actual === TARJETA) { ir(CLIMAX); climax.irA(2); pasoClimax(); return; }
+  ir(actual - 1);
+}
+function revelar() {
+  if (actual === 2 && !revelado) { revelado = true; secciones[2].classList.add('revelado'); confeti(80); }
+  else if (actual === CLIMAX && climax.paso === 0) { climax.irA(1); pasoClimax(); }
+}
+
+function alEntrar(n: number, antes: number) {
+  const s = secciones[n];
+  if (n === 0) { s.classList.remove('cambiado'); setTimeout(() => actual === 0 && s.classList.add('cambiado'), 1800); }
   if (n === 1) {
     s.querySelectorAll<HTMLElement>('.b').forEach((b) => { b.style.height = '0'; });
-    requestAnimationFrame(() => setTimeout(() => s.querySelectorAll<HTMLElement>('.b').forEach((b, i) =>
-      setTimeout(() => { b.style.height = b.dataset.h + '%'; }, i * 45)), 60));
+    setTimeout(() => s.querySelectorAll<HTMLElement>('.b').forEach((b, i) => setTimeout(() => { b.style.height = b.dataset.h + '%'; }, i * 50)), 120);
   }
   if (n === 2) {
     s.querySelectorAll<HTMLElement>('.barra').forEach((b) => { b.style.width = '0'; });
-    setTimeout(() => s.querySelectorAll<HTMLElement>('.barra').forEach((b, i) =>
-      setTimeout(() => { b.style.width = b.dataset.w + '%'; }, i * 120)), 150);
-    s.classList.toggle('revelado', revelado);
+    setTimeout(() => s.querySelectorAll<HTMLElement>('.barra').forEach((b, i) => setTimeout(() => { b.style.width = b.dataset.w + '%'; }, i * 130)), 200);
   }
+  if (n === CLIMAX && antes < CLIMAX) { climax.reiniciar(); climax.redimensionar(); pasoClimax(); }
+  if (n !== CLIMAX) mano.alfaMax = 0.8;
+  if (n === TARJETA) { prepararTarjeta(); setTimeout(encenderInsignias, 1300); setTimeout(() => confeti(120), 900); }
   s.querySelectorAll<HTMLElement>('[data-contar]').forEach(contar);
-  if (n === 5) nieve(s.querySelector('canvas.nieve')!);
-  if (n === 6) { $<HTMLImageElement>('#imgPortada').src = portadaURL(); confeti(90); }
 }
 
-/** Cuenta desde 0 hasta la cifra (solo si es un número; los marcadores se dejan tal cual). */
 function contar(el: HTMLElement) {
-  const fin = Number(String(el.dataset.contar).replace(/\./g, ''));
-  if (!Number.isFinite(fin)) return;
-  const t0 = performance.now(), dur = 1600;
+  const fin = Number(el.dataset.contar); if (!Number.isFinite(fin)) return;
+  const t0 = performance.now(), dur = 1800;
   const paso = (t: number) => {
     const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
     el.textContent = fmt(fin * e);
-    if (k < 1 && el.closest('.activa')) requestAnimationFrame(paso); else el.textContent = fmt(fin);
+    if (k < 1) requestAnimationFrame(paso);
   };
   requestAnimationFrame(paso);
 }
 
-/** Portada de la tarjeta: recorte cuadrado del último fotograma del túnel. */
-let portadaCache = '';
-function portadaURL() {
-  const t = $<HTMLCanvasElement>('#tunel');
-  if (t.width < 2) return portadaCache;
-  const lado = Math.min(t.width, t.height), c = document.createElement('canvas');
-  c.width = c.height = 860;
-  c.getContext('2d')!.drawImage(t, (t.width - lado) / 2, (t.height - lado) / 2, lado, lado, 0, 0, 860, 860);
-  return (portadaCache = c.toDataURL('image/jpeg', 0.9));
+/* ---------- Clímax: textos de cada paso ---------- */
+function caraBTexto() {
+  const t = localStorage.getItem('caraB.titulo') || '', a = localStorage.getItem('caraB.artista') || '';
+  return t ? `${t}${a ? ' — ' + a : ''}` : '';
+}
+function pasoClimax() {
+  const tit = $('#climaxTit'), can = $('#climaxCancion'), pi = $('#climaxPista');
+  const p = climax.paso;
+  secciones[CLIMAX].classList.toggle('derecha', p >= 2);
+  mano.alfaMax = p >= 2 ? 0.5 : 0.8;
+  if (p === 0) {
+    tit.innerHTML = '<small>CARA A</small>Mis 5 canciones'; can.innerHTML = '';
+    pi.innerHTML = tactil ? 'Toca para seguir' : '<b>Puño</b> y <b>abre la mano</b> (o pulgar arriba) para abrirlas';
+  } else if (p === 1) {
+    tit.innerHTML = '<small>CARA A</small>Mis 5 canciones'; mostrarCancion(climax.activo);
+    pi.innerHTML = 'Mueve la <b>mano</b> para elegir · <b>pulgar arriba</b> para seguir';
+  } else {
+    const cb = caraBTexto();
+    tit.innerHTML = '<small>CARA B</small>Mi disco';
+    can.innerHTML = cb ? `<i>CARA B</i><b>${cb.split(' — ')[0]}</b><span>${cb.split(' — ')[1] ?? ''}</span>` : '';
+    pi.innerHTML = 'Abre la <b>mano</b>: el disco es tuyo · <b>pulgar arriba</b> para la tarjeta';
+    if (p === 2) caraB.tocar();
+  }
+  $('#climaxPista').style.opacity = p === 3 ? '0' : '';
+}
+function mostrarCancion(i: number) {
+  const c = DATOS.canciones[i];
+  $('#climaxCancion').innerHTML = `<i>#${i + 1}</i><b>${c.titulo}</b><span>${c.artista}</span>`;
+}
+climax.onActivo = (i) => { if (climax.paso === 1) mostrarCancion(i); };
+
+/* ---------- Tarjeta ---------- */
+let qrURL = '';
+QRCode.toDataURL(DATOS.web, { margin: 0, width: 300, color: { dark: '#12081F', light: '#0000' } }).then((u) => { qrURL = u; $<HTMLImageElement>('#imgQR').src = u; });
+
+function prepararTarjeta() {
+  $<HTMLImageElement>('#imgPortada').src = texturaPortada(imgPortada).toDataURL('image/jpeg', 0.9);
+  $<HTMLImageElement>('#imgEtiqueta').src = etiquetaPortada(imgPortada).toDataURL('image/png');
+  const cb = caraBTexto();
+  $('#tarjetaCaraB').textContent = cb ? `Cara B: ${cb}` : '';
+  document.querySelectorAll('.insignia').forEach((el) => el.classList.remove('on'));
+}
+function encenderInsignias() {
+  document.querySelectorAll('.insignia').forEach((el, i) => {
+    el.classList.remove('on');
+    setTimeout(() => actual === TARJETA && el.classList.add('on'), 150 + i * 450);
+  });
 }
 
-/** Dibuja la tarjeta a 1080×1920 y la descarga como PNG (mismo diseño que la página 7 de Canva). */
+/** Dibuja la tarjeta a 1080×1920 y la descarga como PNG. */
 async function guardarTarjeta() {
   await document.fonts.ready;
-  const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d')!;
-  const circ = (cx: number, cy: number, r: number, col: string) => { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); };
-  x.fillStyle = '#FF5A4E'; x.fillRect(0, 0, 1080, 1920);
-  circ(90, 130, 310, '#A98BFF'); circ(990, 70, 210, '#C6FF3D'); circ(50, 1850, 210, '#A98BFF');
-  const img = new Image(); img.src = portadaURL(); await img.decode().catch(() => {});
-  x.save(); x.beginPath(); x.roundRect(110, 120, 860, 860, 40); x.clip();
-  x.fillStyle = '#12081F'; x.fillRect(110, 120, 860, 860);
-  if (img.width) x.drawImage(img, 110, 120, 860, 860);
-  x.restore();
-  const txt = (t: string, px: number, py: number, size: number, col: string, font = 'Inter', peso = '800', alin: CanvasTextAlign = 'left') => {
-    x.font = `${peso} ${size}px ${font}`; x.fillStyle = col; x.textAlign = alin; x.fillText(t, px, py);
+  const zh = "'Microsoft YaHei','PingFang SC','Noto Sans SC','Noto Sans CJK SC',sans-serif";
+  const circ = (cx: number, cy: number, r: number, col: string) => { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); };
+  const txt = (t: string, px: number, py: number, f: string, col: string, alin: CanvasTextAlign = 'left', max?: number) => {
+    x.font = f; x.fillStyle = col; x.textAlign = alin; x.fillText(t, px, py, max);
   };
-  txt('Top artistas', 110, 1080, 40, '#12081F'); txt('Top canciones', 570, 1080, 40, '#12081F');
-  DATOS.artistas.forEach((a, i) => txt(`${i + 1}  ${a.nombre}`, 110, 1150 + i * 60, 44, '#FFF4E0'));
-  DATOS.canciones.forEach((t, i) => txt(`${i + 1}  ${t}`, 570, 1150 + i * 60, 44, '#FFF4E0'));
-  txt('Minutos escuchados', 110, 1520, 40, '#12081F'); txt('Género top', 570, 1520, 40, '#12081F');
-  txt(DATOS.minutosTotales, 110, 1620, 88, '#FFF4E0', 'Anton', '400'); txt(DATOS.generoEstrella, 570, 1620, 88, '#FFF4E0', 'Anton', '400');
-  txt(`REBOBINA ${DATOS.anioDesde}`, 110, 1830, 46, '#12081F', 'Anton', '400');
-  txt('1r Màrqueting · Sagrat Cor', 970, 1828, 30, '#12081F', 'Inter', '800', 'right');
+  x.fillStyle = '#FF5A4E'; x.fillRect(0, 0, W, H);
+  circ(170, 160, 300, '#A98BFF'); circ(1000, 120, 200, '#C6FF3D');
+  // vinilo asomando por la derecha de la portada
+  const cx = 110 + 400 + 330, cy = 100 + 400, R = 360;
+  circ(cx, cy, R, '#151515');
+  for (let r = 140; r < R; r += 5) { x.strokeStyle = r % 10 ? '#202020' : '#262626'; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); }
+  const etq = etiquetaPortada(imgPortada); x.drawImage(etq, cx - 125, cy - 125, 250, 250);
+  // portada
+  x.save(); x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 40; x.shadowOffsetY = 16;
+  x.drawImage(texturaPortada(imgPortada), 110, 100, 800, 800); x.restore();
+  // listas
+  txt('TOP ARTISTAS', 110, 990, '800 34px Inter', '#12081F'); txt('TOP CANCIONES', 570, 990, '800 34px Inter', '#12081F');
+  DATOS.artistas.forEach((a, i) => { txt(String(i + 1), 110, 1052 + i * 54, '800 36px Inter', 'rgba(18,8,31,.6)'); txt(a.nombre, 150, 1052 + i * 54, `800 38px ${zh}`, '#FFF4E0', 'left', 380); });
+  DATOS.canciones.forEach((s, i) => { txt(String(i + 1), 570, 1052 + i * 54, '800 36px Inter', 'rgba(18,8,31,.6)'); txt(s.titulo, 610, 1052 + i * 54, `800 38px ${zh}`, '#FFF4E0', 'left', 380); });
+  txt('MINUTOS', 110, 1350, '800 34px Inter', '#12081F'); txt('PERSONALIDAD', 570, 1350, '800 34px Inter', '#12081F');
+  txt(fmt(DATOS.minutosTotales), 110, 1440, '400 96px Anton', '#FFF4E0'); txt(DATOS.personalidad, 570, 1440, '400 96px Anton', '#FFF4E0');
+  // insignias
+  DATOS.insignias.forEach((s, i) => {
+    const bx = 220 + i * 320, by = 1590;
+    x.save(); x.shadowColor = 'rgba(198,255,61,.8)'; x.shadowBlur = 30; circ(bx, by, 125, '#12081F'); x.restore();
+    txt(s.titulo.toUpperCase(), bx, by - 10, '800 26px Inter', '#C6FF3D', 'center'); txt(s.valor, bx, by + 42, '400 44px Anton', '#FFF4E0', 'center');
+  });
+  const cb = caraBTexto(); if (cb) txt(`Cara B: ${cb}`, 110, 1765, `600 30px ${zh}`, '#12081F');
+  txt(`REBOBINA ${DATOS.anioDesde}`, 110, 1840, '400 60px Anton', '#12081F');
+  txt(`${DATOS.fuente} · ${VERSION}`, 110, 1880, '600 22px Inter', 'rgba(18,8,31,.75)');
+  if (qrURL) { const q = new Image(); q.src = qrURL; await q.decode().catch(() => {}); x.drawImage(q, 840, 1700, 150, 150); }
   const a = document.createElement('a');
   a.download = `rebobina${DATOS.anioDesde}_tarjeta_${VERSION}.png`; a.href = c.toDataURL('image/png'); a.click();
   console.log(`[${VERSION}] tarjeta guardada`);
-}
-
-/** Acción especial de cada pantalla (gesto o Espacio). */
-function accion() {
-  if (actual === 2 && !revelado) { revelado = true; secciones[2].classList.add('revelado'); confeti(60); }
-  else if (actual === 5) confeti(180);
-  else if (actual === 6) guardarTarjeta();
 }
 
 /* ---------- Confeti ---------- */
 const cConf = $<HTMLCanvasElement>('#confeti'), xConf = cConf.getContext('2d')!;
 let piezas: { x: number; y: number; vx: number; vy: number; r: number; c: string; g: number }[] = [];
 function confeti(n: number) {
-  const w = (cConf.width = marco.clientWidth * devicePixelRatio), h = (cConf.height = marco.clientHeight * devicePixelRatio);
+  const w = (cConf.width = escenario.clientWidth), h = (cConf.height = escenario.clientHeight);
   const cols = ['#C6FF3D', '#FF5A4E', '#A98BFF', '#FFF4E0'];
-  for (let i = 0; i < n; i++) piezas.push({ x: w / 2, y: h * 0.45, vx: (Math.random() - .5) * w * .03, vy: -Math.random() * h * .025 - h * .005,
-    r: (4 + Math.random() * 6) * devicePixelRatio, c: cols[i % 4], g: Math.random() * 6 });
-  if (piezas.length === n) requestAnimationFrame(pintarConfeti);
+  const vacio = !piezas.length;
+  for (let i = 0; i < n; i++) piezas.push({ x: w / 2, y: h * 0.5, vx: (Math.random() - 0.5) * w * 0.02, vy: -Math.random() * h * 0.03 - h * 0.006, r: 4 + Math.random() * 6, c: cols[i % 4], g: Math.random() * 6 });
+  if (vacio) requestAnimationFrame(pintarConfeti);
 }
 function pintarConfeti() {
   xConf.clearRect(0, 0, cConf.width, cConf.height);
   piezas = piezas.filter((p) => p.y < cConf.height + 20);
   for (const p of piezas) {
-    p.vy += cConf.height * 0.0006; p.x += p.vx; p.y += p.vy; p.vx *= 0.99; p.g += 0.2;
-    xConf.fillStyle = p.c; xConf.save(); xConf.translate(p.x, p.y); xConf.rotate(p.g);
-    xConf.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); xConf.restore();
+    p.vy += cConf.height * 0.0007; p.x += p.vx; p.y += p.vy; p.vx *= 0.99; p.g += 0.2;
+    xConf.fillStyle = p.c; xConf.save(); xConf.translate(p.x, p.y); xConf.rotate(p.g); xConf.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); xConf.restore();
   }
   if (piezas.length) requestAnimationFrame(pintarConfeti);
 }
 
-/* ---------- Nieve (pantalla 6) ---------- */
-let nieveViva = false;
-function nieve(c: HTMLCanvasElement) {
-  if (nieveViva) return; nieveViva = true;
-  const x = c.getContext('2d')!;
-  const copos = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 2 + 1, v: Math.random() * .0015 + .0007 }));
-  const paso = () => {
-    if (actual !== 5) { nieveViva = false; return; }
-    c.width = c.clientWidth; c.height = c.clientHeight;
-    x.fillStyle = 'rgba(255,244,224,.7)';
-    for (const f of copos) { f.y += f.v; f.x += Math.sin(f.y * 20) * .0006; if (f.y > 1) f.y = 0;
-      x.beginPath(); x.arc(f.x * c.width, f.y * c.height, f.r, 0, Math.PI * 2); x.fill(); }
-    requestAnimationFrame(paso);
-  };
-  paso();
-}
-
-/* ---------- Teclado, ratón y toque ---------- */
+/* ---------- Teclado y toque ---------- */
 addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { $('#panel').classList.remove('abierto'); return; }
   if ((e.target as HTMLElement).closest('#panel')) return;
-  if (e.key === 'ArrowRight' || e.key === 'PageDown') ir(actual + 1);
-  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') ir(actual - 1);
-  else if (e.key === ' ') { e.preventDefault(); accion(); }
-  else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : marco.requestFullscreen?.();
+  const k = e.key;
+  if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { e.preventDefault(); siguiente(); }
+  else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); anterior(); }
+  else if (k === 'r' || k === 'R') revelar();
+  else if (k === 'm' || k === 'M') caraB.alternar();
+  else if (k === 's' || k === 'S') { if (actual === TARJETA) guardarTarjeta(); }
+  else if (k === '0') reiniciar();
+  else if (k === 'f' || k === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 });
 $('#pantallas').addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('button')) return;
-  const r = marco.getBoundingClientRect();
-  if (actual === 2 && !revelado && (e.target as HTMLElement).closest('.top1')) { accion(); return; }
-  if (e.clientX - r.left < r.width / 3) ir(actual - 1); else ir(actual + 1);
+  const t = e.target as HTMLElement;
+  if (t.closest('button')) return;
+  if (actual === 2 && !revelado && t.closest('.top1')) { revelar(); return; }
+  const r = escenario.getBoundingClientRect();
+  if (e.clientX - r.left < r.width / 3) anterior(); else siguiente();
 });
+// el clímax deja pasar los clics al escenario
+$('#c3d').addEventListener('click', (e) => {
+  const r = escenario.getBoundingClientRect();
+  if (e.clientX - r.left < r.width / 3) anterior(); else siguiente();
+});
+
+function reiniciar() {
+  revelado = false; secciones[2].classList.remove('revelado'); $('#panel').classList.remove('abierto');
+  caraB.parar(); ir(0);
+}
 
 /* ---------- Ajustes ---------- */
 const panel = $('#panel');
 $('#btnAjustes').onclick = () => panel.classList.toggle('abierto');
-$<HTMLInputElement>('#selVel').oninput = (e) => { velBase = +(e.target as HTMLInputElement).value; tunel.velocidad = velBase; };
 let velBase = 1;
-$('#btnReiniciar').onclick = () => { revelado = false; secciones[2].classList.remove('revelado'); panel.classList.remove('abierto'); ir(0); };
-const inFotos = $<HTMLInputElement>('#inFotos');
-$('#btnFotos').onclick = () => inFotos.click();
-inFotos.onchange = () => { if (inFotos.files?.length) tunel.usarFotos([...inFotos.files]); };
+$<HTMLInputElement>('#selVel').oninput = (e) => { velBase = +(e.target as HTMLInputElement).value; tunel.velocidad = velBase; };
+$<HTMLInputElement>('#selPulgar').oninput = (e) => { gestos.o.pulgarMs = +(e.target as HTMLInputElement).value; $('#outPulgar').textContent = String(gestos.o.pulgarMs); };
+$<HTMLInputElement>('#selTam').oninput = (e) => { gestos.o.tamMin = +(e.target as HTMLInputElement).value; $('#outTam').textContent = String(gestos.o.tamMin); };
 $<HTMLInputElement>('#chkCamara').onchange = (e) => { $('#camara').hidden = !(e.target as HTMLInputElement).checked || !camaraActiva; };
+$<HTMLInputElement>('#chkFps').onchange = (e) => { $('#fps').hidden = !(e.target as HTMLInputElement).checked; };
+$('#btnReiniciar').onclick = reiniciar;
+for (const [id, clave] of [['#txtCaraBTitulo', 'caraB.titulo'], ['#txtCaraBArtista', 'caraB.artista']] as const) {
+  const el = $<HTMLInputElement>(id); el.value = localStorage.getItem(clave) ?? '';
+  el.oninput = () => { try { localStorage.setItem(clave, el.value.trim()); } catch { /* nada */ } };
+}
+
+const inFichero = $<HTMLInputElement>('#inFichero');
+let cargando = '';
+const ACEPTA: Record<string, [string, boolean]> = { portada: ['image/*', false], fotos: ['image/*', true], caratulas: ['image/*', true], caraB: ['audio/*,.mp3,.m4a', false] };
+document.querySelectorAll<HTMLButtonElement>('[data-carga]').forEach((b) => b.onclick = () => {
+  cargando = b.dataset.carga!; inFichero.accept = ACEPTA[cargando][0]; inFichero.multiple = ACEPTA[cargando][1]; inFichero.value = ''; inFichero.click();
+});
+inFichero.onchange = async () => {
+  const fs = [...(inFichero.files ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+  if (!fs.length) return;
+  if (cargando === 'portada' || cargando === 'caraB') await almacen.guardar(cargando, fs[0]);
+  else await almacen.guardar(cargando, cargando === 'caratulas' ? fs.slice(0, 5) : fs);
+  await cargarLocales();
+};
+$('#btnBorrar').onclick = async () => { await almacen.borrarTodo(); location.reload(); };
+
+const aImagen = (b: Blob) => new Promise<HTMLImageElement | null>((ok) => {
+  const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = URL.createObjectURL(b);
+});
+async function cargarLocales() {
+  const [portada, fotos, caratulas, cb] = await Promise.all([
+    almacen.leer<Blob>('portada'), almacen.leer<Blob[]>('fotos'), almacen.leer<Blob[]>('caratulas'), almacen.leer<Blob>('caraB')]);
+  imgPortada = portada ? await aImagen(portada) : null;
+  const imgsCar = caratulas ? await Promise.all(caratulas.map(aImagen)) : [];
+  // el túnel usa tus fotos; si no hay, la portada; si tampoco, tarjetas de muestra
+  const fotosTunel = fotos?.length ? fotos : portada ? [portada] : [];
+  if (fotosTunel.length) tunel.usarFotos(fotosTunel);
+  await document.fonts.ready;
+  climax.usarImagenes(imgPortada, imgsCar);
+  if (cb) caraB.usar(cb);
+  $('#estadoFicheros').innerHTML = [
+    `Portada: ${portada ? 'cargada' : 'no'}`, `Fotos del túnel: ${fotos?.length ?? 0}`,
+    `Carátulas: ${caratulas?.length ?? 0} de 5`, `Cara B: ${cb ? 'cargada' : 'no'}`].join('<br>');
+  console.log(`[${VERSION}] ficheros locales: portada=${!!portada} fotos=${fotos?.length ?? 0} caratulas=${caratulas?.length ?? 0} caraB=${!!cb}`);
+}
 
 /* ---------- Gestos ---------- */
-const REGION: Region = { x0: 0.12, x1: 0.88, y0: 0.08, y1: 0.8 };
 const video = $<HTMLVideoElement>('#video');
 const cEsq = $<HTMLCanvasElement>('#esqueleto'), xEsq = cEsq.getContext('2d')!;
-const cursor = $('#cursor');
 let camaraActiva = false;
-let ultimaNav = 0;
-let punoCerrado = false;
-
+const gestos = new Gestos({ pulgarMs: 600, enfriamientoMs: 900, tamMin: 0.06, onSiguiente: siguiente, onRevelar: revelar });
 const hands = createHands({ video, numHands: 2, config: { pose: { experimental: false } }, onFrame: alFrame });
 
-function navegar(d: number, t: number) {
-  if (t - ultimaNav < 650) return;   // evita dobles pasos con un solo gesto
-  ultimaNav = t; ir(actual + d);
-}
-
 function alFrame(f: GestureFrame) {
-  for (const e of f.events) {
-    if (e.name === 'swipe-left') navegar(+1, e.t);
-    else if (e.name === 'swipe-right') navegar(-1, e.t);
-    else if (e.name === 'fist' && e.phase === 'start') punoCerrado = true;
-    else if (e.name === 'open' && e.phase === 'start' && punoCerrado) { punoCerrado = false; if (actual === 2) accion(); }
-    else if ((e.name === 'clap' || (e.name === 'thumbs-up' && e.phase === 'start')) && actual >= 5) accion();
-  }
-  const h = f.hands[0];
-  // cursor en pantalla
-  if (h) {
-    const p = toScreen(h.features.center, REGION);
-    cursor.style.left = p.x * 100 + '%'; cursor.style.top = p.y * 100 + '%';
-    cursor.classList.add('visible'); cursor.classList.toggle('cerrado', h.pose === 'fist' || h.pinch > 0.6);
-    if (actual === 0) { tunel.giro = (p.x - 0.5) * 2.4; tunel.velocidad = velBase * (0.5 + Math.min(2.5, h.features.size * 6)); }
-    if (actual === 1) resaltarMes(p.x);
-  } else {
-    cursor.classList.remove('visible');
-    if (actual === 0) { tunel.giro += (0.25 - tunel.giro) * 0.05; tunel.velocidad = velBase; }
-    if (actual === 1) resaltarMes(null);
-  }
-  // esqueleto sobre la vista de cámara
+  gestos.actualizar(f);
   if (!$('#camara').hidden) {
-    cEsq.width = cEsq.clientWidth * devicePixelRatio; cEsq.height = cEsq.clientHeight * devicePixelRatio;
-    for (const m of f.hands) drawHand(xEsq, m.landmarks, cEsq.width, cEsq.height, { color: '#C6FF3D', lineWidth: 2 * devicePixelRatio, jointRadius: 2 * devicePixelRatio });
+    cEsq.width = cEsq.clientWidth; cEsq.height = cEsq.clientHeight;
+    for (const m of f.hands) drawHand(xEsq, m.landmarks, cEsq.width, cEsq.height, { color: m === gestos.estado.mano ? '#C6FF3D' : '#888', lineWidth: 2, jointRadius: 2 });
   }
 }
 
-function resaltarMes(x: number | null) {
-  const cont = secciones[1].querySelector('.barras')!, etq = $('#etqMes');
-  const barras = [...cont.children] as HTMLElement[];
-  if (x === null) { cont.classList.remove('foco'); barras.forEach((b) => b.classList.remove('on')); etq.textContent = `Mes pico: ${mesPico}`; return; }
-  const r = marco.getBoundingClientRect(), rc = cont.getBoundingClientRect();
-  const i = Math.max(0, Math.min(11, Math.floor(((r.left + x * r.width) - rc.left) / rc.width * 12)));
-  cont.classList.add('foco'); barras.forEach((b, k) => b.classList.toggle('on', k === i));
-  etq.textContent = `${MESES_LARGO[i]}: ${fmt(DATOS.minutosPorMes[i])} min`;
-}
-secciones[1].querySelector('.barras')!.addEventListener('pointermove', (e) => {
-  const r = marco.getBoundingClientRect(); resaltarMes(((e as PointerEvent).clientX - r.left) / r.width);
-});
-secciones[1].querySelector('.barras')!.addEventListener('pointerleave', () => resaltarMes(null));
-
-$('#btnGestos').addEventListener('click', async (e) => {
+$('#btnGestos')?.addEventListener('click', async (e) => {
   e.stopPropagation();
   const btn = e.currentTarget as HTMLButtonElement, aviso = $('#avisoCamara');
   btn.disabled = true; btn.textContent = 'Cargando…'; aviso.hidden = true;
@@ -369,13 +412,48 @@ $('#btnGestos').addEventListener('click', async (e) => {
   } catch (err) {
     console.warn(`[${VERSION}] cámara no disponible`, err);
     btn.disabled = false; btn.textContent = 'Activar gestos';
-    aviso.textContent = 'No se pudo abrir la cámara. Usa las flechas o toca los lados de la pantalla.'; aviso.hidden = false;
+    aviso.textContent = 'No se pudo abrir la cámara. Usa el teclado: → siguiente, ← anterior.'; aviso.hidden = false;
   }
 });
-
 $('#btnTarjeta').addEventListener('click', (e) => { e.stopPropagation(); guardarTarjeta(); });
 
+/* ---------- Bucle principal ---------- */
+const barras = secciones[1].querySelector('.barras')!;
+function resaltarMes(x: number | null) {
+  const bs = [...barras.children] as HTMLElement[], etq = $('#etqMes');
+  if (x === null) { barras.classList.remove('foco'); bs.forEach((b) => b.classList.remove('on')); etq.textContent = `Mes pico: ${MESES_LARGO[picoIdx]}`; return; }
+  const r = escenario.getBoundingClientRect(), rc = barras.getBoundingClientRect();
+  const i = Math.max(0, Math.min(11, Math.floor(((r.left + x * r.width) - rc.left) / rc.width * 12)));
+  barras.classList.add('foco'); bs.forEach((b, k) => b.classList.toggle('on', k === i));
+  etq.textContent = `${MESES_LARGO[i]}: ${fmt(DATOS.minutosPorMes[i])} min`;
+}
+
+let tPrev = performance.now(), fpsN = 0, fpsT = 0;
+new ResizeObserver(() => climax.redimensionar()).observe($('#c3d'));
+function bucle(t: number) {
+  requestAnimationFrame(bucle);
+  const dt = Math.min(0.05, (t - tPrev) / 1000); tPrev = t;
+  const e = gestos.estado;
+  mano.visible = !(actual === CLIMAX && climax.paso === 3);
+  mano.pintar(e);
+  if (actual === 0) {
+    if (e.mano) { tunel.giro = (e.pos.x - 0.5) * 2.4; tunel.velocidad = velBase * (0.5 + Math.min(2.5, e.tam * 6)); }
+    else { tunel.giro += (0.25 - tunel.giro) * 0.05; tunel.velocidad = velBase; }
+  }
+  if (actual === 1) resaltarMes(e.mano ? e.pos.x : null);
+  if (actual === CLIMAX) climax.actualizar(e, caraB.nivel(), dt);
+  fpsN++; fpsT += dt;
+  if (fpsT >= 0.5) { $('#fps').textContent = `${Math.round(fpsN / fpsT)} fps`; fpsN = 0; fpsT = 0; }
+}
+requestAnimationFrame(bucle);
+barras.addEventListener('pointermove', (ev) => { const r = escenario.getBoundingClientRect(); resaltarMes(((ev as PointerEvent).clientX - r.left) / r.width); });
+barras.addEventListener('pointerleave', () => resaltarMes(null));
+
 ir(0);
+cargarLocales();
 
 /* Ganchos para pruebas automáticas */
-(window as any).__app = { ir, accion, guardarTarjeta, hands, syntheticHand, SYNTHETIC_POSES, get actual() { return actual; }, VERSION };
+(window as any).__app = {
+  ir, siguiente, anterior, revelar, guardarTarjeta, hands, gestos, climax, caraB, syntheticHand, SYNTHETIC_POSES, fromScreen, REGION,
+  get actual() { return actual; }, VERSION,
+};

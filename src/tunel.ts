@@ -59,7 +59,7 @@ export class Tunel {
     this.bucle();
   }
 
-  usarFotos(urls: string[] | File[]) {
+  usarFotos(urls: string[] | Blob[]) {
     const lista = [...urls] as (string | File)[];
     if (!lista.length) { this.texturas = Array.from({ length: 16 }, (_, i) => tarjetaMuestra(i)); }
     else {
