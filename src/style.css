@@ -54,20 +54,20 @@ button, input { font: inherit; }
 
 /* 1 · minutos */
 .p1 { align-items: center; gap: 5cqw; background: radial-gradient(circle at 15% 20%, #2a1250, var(--fondo) 60%); }
-.p1 .izq { flex: 0 0 38%; }
-.p1 .cifra { font-family: Anton; font-size: 22cqh; line-height: .9; color: var(--lima); }
+.p1 .izq { flex: 0 0 50%; }
+.p1 .elogio { font: 800 3.4cqh Inter; letter-spacing: .04em; margin-top: 2cqh; height: 4.5cqh; }
+.p1 .cifra { font-family: Anton; font-size: 22cqh; line-height: .95; color: var(--lima); transition: text-shadow .6s; }
+.p1 .cifra.brilla { text-shadow: 0 0 4cqh currentColor; }
 .p1 .titular { font-size: 6cqh; }
-.p1 .frase { font: 600 2.6cqh Inter; margin-top: 2cqh; opacity: .9; }
-.p1 .der { flex: 1; height: 62cqh; display: flex; flex-direction: column; }
-.p1 .etq { font: 800 2.6cqh Inter; color: var(--lima); height: 4cqh; }
-.barras { flex: 1; display: flex; align-items: flex-end; gap: .8cqw; }
-.barras .b { flex: 1; height: 0; background: var(--lila); border-radius: .8cqh .8cqh 0 0; transition: height .8s cubic-bezier(.2,.8,.2,1), background .2s, transform .2s; }
-.barras .b.pico { background: var(--coral); }
-.barras.foco .b { opacity: .45; }
-.barras.foco .b.on { opacity: 1; background: var(--lima); transform: scaleY(1.04); transform-origin: bottom; }
-.meses { display: flex; gap: .8cqw; margin-top: 1cqh; }
-.meses span { flex: 1; text-align: center; font: 600 1.6cqh Inter; opacity: .7; }
-
+.p1 .frase { font: 600 2.6cqh Inter; margin-top: 2cqh; opacity: 0; transition: opacity .6s; }
+.p1 .der { flex: 1; display: flex; flex-direction: column; gap: 3cqh; }
+.fuente { --w: 0%; display: grid; grid-template-columns: 1fr auto; row-gap: .8cqh; transition: opacity .3s, transform .3s; }
+.fuente .barra-f { grid-column: 1 / -1; height: 5cqh; width: var(--w); border-radius: 1cqh; transition: width 1.1s cubic-bezier(.2,.8,.2,1); }
+.fuente.f-lima .barra-f { background: var(--lima); } .fuente.f-lila .barra-f { background: var(--lila); }
+.fuente b { font: 800 2.8cqh Inter; } .fuente span { font: 600 2.2cqh Inter; opacity: .8; align-self: end; }
+.fuente.on { transform: translateX(1cqw); } .fuente.on .barra-f { box-shadow: 0 0 2.5cqh currentColor; }
+.f-lima { color: var(--lima); } .f-lila { color: var(--lila); }
+.fuente b, .fuente span { color: var(--crema); }
 /* 2 · artistas */
 .p2 { align-items: center; gap: 5cqw; background: radial-gradient(circle at 80% 30%, #4a1020, var(--fondo) 60%); }
 .p2 .izq { flex: 0 0 45%; }

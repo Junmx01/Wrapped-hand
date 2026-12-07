@@ -1,5 +1,6 @@
 /**
  * REBOBINA 2026 · v0.3.1 (2026-12-05)
+ * v0.3.2: datos reales Spotify + QQ; contador por escalones (como Spotify Wrapped).
  * v0.3.1: mano en contorno (no tapa) y sin bajar FPS; transiciones con dirección; traducciones;
  *         dar la vuelta al disco (palma = Cara B, dorso = Cara A) con su música.
  * Presentación en directo para clase, 16:9, controlada con gestos (y siempre con teclado).
@@ -18,7 +19,7 @@ import { Musica } from './audio';
 import { Climax, texturaPortada, etiquetaPortada } from './climax';
 import * as almacen from './almacen';
 
-const VERSION = 'v0.3.1';
+const VERSION = 'v0.3.2';
 console.log(`%cREBOBINA 2026 ${VERSION}`, 'color:#C6FF3D;font-weight:bold');
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
@@ -29,9 +30,8 @@ const MESES_LARGO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Jul
 const tactil = matchMedia('(pointer: coarse)').matches;
 const pista = (txt: string) => `<div class="pista">${tactil ? 'Toca a la derecha para seguir' : txt}</div>`;
 
-const maxMes = Math.max(...DATOS.minutosPorMes), picoIdx = DATOS.minutosPorMes.indexOf(maxMes);
 const horas = DATOS.minutosTotales / 60, dias = horas / 24;
-const coma = (n: number, d = 1) => n.toFixed(d).replace('.', ',');
+const coma = (n: number, d = 1) => (Number.isInteger(n) ? String(n) : n.toFixed(d).replace('.', ','));
 
 /* ---------- Pantallas ---------- */
 const PANTALLAS = [
@@ -50,27 +50,27 @@ const PANTALLAS = [
   `<section class="pantalla p1">
     <div class="izq">
       <div class="titular">Este año escuché</div>
-      <div class="cifra" data-contar="${DATOS.minutosTotales}">${fmt(DATOS.minutosTotales)}</div>
+      <div class="elogio" id="elogio">&nbsp;</div>
+      <div class="cifra" id="cifraMin">0</div>
       <div class="titular">minutos de música</div>
-      <div class="frase">≈ ${Math.round(horas)} horas · ${coma(dias)} días sin parar</div>
-      <div class="nota" style="margin-top:2cqh">${DATOS.fuente}</div>
+      <div class="frase" id="fraseMin">≈ ${Math.round(horas)} horas · ${coma(dias)} días sin parar · top ${DATOS.percentil} % de oyentes</div>
     </div>
     <div class="der">
-      <div class="etq" id="etqMes">Mes pico: ${MESES_LARGO[picoIdx]}</div>
-      <div class="barras">${DATOS.minutosPorMes.map((m, i) => `<div class="b${i === picoIdx ? ' pico' : ''}" data-h="${(m / maxMes) * 100}"></div>`).join('')}</div>
-      <div class="meses">${MESES.map((m) => `<span>${m}</span>`).join('')}</div>
+      ${DATOS.fuentes.map((f) => `<div class="fuente f-${f.color}" data-w="${(f.minutos / DATOS.minutosTotales) * 100}">
+        <div class="barra-f"></div><b>${f.nombre}</b><span>${f.periodo} · ${fmt(f.minutos)} min</span></div>`).join('')}
+      <div class="nota">${DATOS.fuente}</div>
     </div>
-    ${pista('Mueve la <b>mano abierta</b> por los meses · <b>pulgar arriba</b> para seguir')}
+    ${pista('<b>Pulgar arriba</b> para seguir')}
   </section>`,
 
   `<section class="pantalla p2">
     <div class="izq">
       <div class="titular peq">Mi artista n.º 1</div>
       <div class="top1">${DATOS.artistas[0].nombre}</div>
-      <div class="veces">${DATOS.artistas[0].pinyin} · ${DATOS.artistas[0].veces} reproducciones</div>
+      <div class="veces">${DATOS.artistas[0].dato}</div>
     </div>
     <div class="ranking">${DATOS.artistas.slice(1).map((a, i) =>
-      `<div class="fila-r"><span class="n">#${i + 2}</span><div class="barra" data-w="${50 + 50 * (a.veces / DATOS.artistas[0].veces)}"><span>${a.nombre}${a.pinyin ? `<em>${a.pinyin}</em>` : ''}</span><small>${a.veces}</small></div></div>`).join('')}</div>
+      `<div class="fila-r"><span class="n">#${i + 2}</span><div class="barra" data-w="${92 - i * 9}"><span>${a.nombre}${a.pinyin ? `<em>${a.pinyin}</em>` : ''}</span><small>${a.dato}</small></div></div>`).join('')}</div>
     ${pista('<b>Puño</b> y luego <b>abre la mano</b> para revelar')}
   </section>`,
 
@@ -81,7 +81,7 @@ const PANTALLAS = [
       <div>Edad musical<b>${coma(DATOS.edadMusical)}</b></div>
       <div>Edad real<b>${DATOS.edadReal}</b></div>
     </div>
-    <div class="chiste">Mi oído va ${coma(DATOS.edadMusical - DATOS.edadReal)} años por delante de mí.</div>
+    <div class="chiste">Mi oído va ${coma(DATOS.edadMusical - DATOS.edadReal)} años por delante de mí (y escuché ${DATOS.generos} géneros).</div>
     ${pista('<b>Pulgar arriba</b> para seguir')}
   </section>`,
 
@@ -199,8 +199,8 @@ function alEntrar(n: number, antes: number) {
   const s = secciones[n];
   if (n === 0) { s.classList.remove('cambiado'); setTimeout(() => actual === 0 && s.classList.add('cambiado'), 1800); }
   if (n === 1) {
-    s.querySelectorAll<HTMLElement>('.b').forEach((b) => { b.style.height = '0'; });
-    setTimeout(() => s.querySelectorAll<HTMLElement>('.b').forEach((b, i) => setTimeout(() => { b.style.height = b.dataset.h + '%'; }, i * 50)), 120);
+    s.querySelectorAll<HTMLElement>('.fuente').forEach((f) => { f.style.setProperty('--w', '0%'); });
+    contarEscalones();
   }
   if (n === 2) {
     s.querySelectorAll<HTMLElement>('.barra').forEach((b) => { b.style.width = '0'; });
@@ -210,6 +210,40 @@ function alEntrar(n: number, antes: number) {
   if (n !== CLIMAX) mano.alfaMax = 0.85;
   if (n === TARJETA) { prepararTarjeta(); setTimeout(encenderInsignias, 1300); setTimeout(() => confeti(120), 900); }
   s.querySelectorAll<HTMLElement>('[data-contar]').forEach(contar);
+}
+
+/**
+ * Contador por escalones (medido en el Wrapped de Spotify: ~6 s, pausas en 500 / 2.000 / 10.000,
+ * el elogio y el color suben de nivel, frenada final y destello). Las barras de fuentes salen al final.
+ */
+const ELOGIOS: [number, string, string][] = [[0, 'No está mal', '#7FE7E0'], [470, 'Bien hecho', '#4FD1C5'], [1000, '¡Bravo!', '#A98BFF'], [5000, 'Increíble', '#C6FF3D']];
+let contadorId = 0;
+function contarEscalones() {
+  const id = ++contadorId, fin = DATOS.minutosTotales, el = $('#cifraMin'), eg = $('#elogio'), fr = $('#fraseMin');
+  el.classList.remove('brilla'); fr.style.opacity = '0';
+  const tramos: [number, number, number][] = []; // [desde, hasta, ms]
+  let v = 0;
+  for (const p of [500, 2000, 10000]) if (p < fin) { tramos.push([v, p, v === 0 ? 900 : 800]); tramos.push([p, p, 350]); v = p; }
+  tramos.push([v, fin, 2000]);
+  let i = 0, t0 = -1, ultimo = '';
+  const paso = (t: number) => {
+    if (id !== contadorId) return;
+    if (t0 < 0) t0 = t;
+    const [a, b, d] = tramos[i], k = Math.max(0, Math.min(1, (t - t0) / d)), e = i === tramos.length - 1 ? 1 - Math.pow(1 - k, 3) : 1 - Math.pow(1 - k, 2);
+    const val = a + (b - a) * e;
+    el.textContent = fmt(val);
+    const [, txt, col] = ELOGIOS.filter(([u]) => val >= u).pop() ?? ELOGIOS[0];
+    if (txt !== ultimo) { ultimo = txt; eg.textContent = txt; eg.style.color = col; el.style.color = col;
+      eg.animate([{ opacity: 0, transform: 'translateY(1cqh)' }, { opacity: 1, transform: 'none' }], { duration: 250 }); }
+    if (k >= 1) { i++; t0 = t; }
+    if (i < tramos.length) requestAnimationFrame(paso);
+    else {
+      el.classList.add('brilla');
+      setTimeout(() => { if (id !== contadorId) return; fr.style.opacity = '1';
+        secciones[1].querySelectorAll<HTMLElement>('.fuente').forEach((f, j) => setTimeout(() => f.style.setProperty('--w', f.dataset.w + '%'), j * 200)); }, 900);
+    }
+  };
+  requestAnimationFrame(paso);
 }
 
 function contar(el: HTMLElement) {
@@ -481,14 +515,14 @@ $('#btnGestos')?.addEventListener('click', async (e) => {
 $('#btnTarjeta').addEventListener('click', (e) => { e.stopPropagation(); guardarTarjeta(); });
 
 /* ---------- Bucle principal ---------- */
-const barras = secciones[1].querySelector('.barras')!;
-function resaltarMes(x: number | null) {
-  const bs = [...barras.children] as HTMLElement[], etq = $('#etqMes');
-  if (x === null) { barras.classList.remove('foco'); bs.forEach((b) => b.classList.remove('on')); etq.textContent = `Mes pico: ${MESES_LARGO[picoIdx]}`; return; }
-  const r = escenario.getBoundingClientRect(), rc = barras.getBoundingClientRect();
-  const i = Math.max(0, Math.min(11, Math.floor(((r.left + x * r.width) - rc.left) / rc.width * 12)));
-  barras.classList.add('foco'); bs.forEach((b, k) => b.classList.toggle('on', k === i));
-  etq.textContent = `${MESES_LARGO[i]}: ${fmt(DATOS.minutosPorMes[i])} min`;
+/** Con la mano en la pantalla de minutos, se resalta la fuente (Spotify / QQ) que queda debajo. */
+function resaltarFuente(y: number | null) {
+  const fs = [...secciones[1].querySelectorAll<HTMLElement>('.fuente')];
+  const r = escenario.getBoundingClientRect();
+  fs.forEach((f) => {
+    const b = f.getBoundingClientRect(), py = y === null ? -1 : r.top + y * r.height;
+    f.classList.toggle('on', y !== null && py >= b.top - b.height * 0.4 && py <= b.bottom + b.height * 0.4);
+  });
 }
 
 let tPrev = performance.now(), fpsN = 0, fpsT = 0;
@@ -503,15 +537,12 @@ function bucle(t: number) {
     if (e.mano) { tunel.giro = (e.pos.x - 0.5) * 2.4; tunel.velocidad = velBase * (0.5 + Math.min(2.5, e.tam * 6)); }
     else { tunel.giro += (0.25 - tunel.giro) * 0.05; tunel.velocidad = velBase; }
   }
-  if (actual === 1) resaltarMes(e.mano ? e.pos.x : null);
+  if (actual === 1) resaltarFuente(e.mano && e.pos.x > 0.5 ? e.pos.y : null);
   if (actual === CLIMAX) climax.actualizar(e, musica.nivel(), dt);
   fpsN++; fpsT += dt;
   if (fpsT >= 0.5) { $('#fps').textContent = `${Math.round(fpsN / fpsT)} fps`; fpsN = 0; fpsT = 0; }
 }
 requestAnimationFrame(bucle);
-barras.addEventListener('pointermove', (ev) => { const r = escenario.getBoundingClientRect(); resaltarMes(((ev as PointerEvent).clientX - r.left) / r.width); });
-barras.addEventListener('pointerleave', () => resaltarMes(null));
-
 ir(0);
 cargarLocales();
 
