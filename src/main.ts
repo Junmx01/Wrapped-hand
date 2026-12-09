@@ -1,5 +1,6 @@
 /**
  * REBOBINA 2026 · v0.3.1 (2026-12-05)
+ * v0.3.3: cámara a 640×480/30 fps y vista previa a 15 fps (rendimiento).
  * v0.3.2: datos reales Spotify + QQ; contador por escalones (como Spotify Wrapped).
  * v0.3.1: mano en contorno (no tapa) y sin bajar FPS; transiciones con dirección; traducciones;
  *         dar la vuelta al disco (palma = Cara B, dorso = Cara A) con su música.
@@ -19,7 +20,7 @@ import { Musica } from './audio';
 import { Climax, texturaPortada, etiquetaPortada } from './climax';
 import * as almacen from './almacen';
 
-const VERSION = 'v0.3.2';
+const VERSION = 'v0.3.3';
 console.log(`%cREBOBINA 2026 ${VERSION}`, 'color:#C6FF3D;font-weight:bold');
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
@@ -483,16 +484,23 @@ async function cargarLocales() {
 const video = $<HTMLVideoElement>('#video');
 const cEsq = $<HTMLCanvasElement>('#esqueleto'), xEsq = cEsq.getContext('2d')!;
 let camaraActiva = false;
+let ultimaVista = -Infinity;
 const gestos = new Gestos({ pulgarMs: 600, enfriamientoMs: 900, tamMin: 0.06, onSiguiente: siguiente, onRevelar: revelar });
 // 1 mano por defecto: con 2, MediaPipe sigue buscando la segunda mano en cada fotograma (detector de palmas)
 // mientras solo hay una, y eso es lo que bajaba los FPS al aparecer la mano. Se cambia en Ajustes (recarga la página).
 const NUM_MANOS = leerLS('manos.num') === '2' ? 2 : 1;
-const hands = createHands({ video, numHands: NUM_MANOS, config: { pose: { experimental: false } }, onFrame: alFrame });
+// 640×480 a 30 fps: con 1280×720/60 (valor por defecto del kit) el reconocimiento trabaja 5–6 veces más
+// y compite con la 3D por la misma GPU integrada (skill webcam-hand-gestures, apartado de rendimiento).
+const CAMARA: MediaStreamConstraints = { audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } };
+const hands = createHands({ video, numHands: NUM_MANOS, camera: CAMARA, config: { pose: { experimental: false } }, onFrame: alFrame });
 
 function alFrame(f: GestureFrame) {
   gestos.actualizar(f);
-  if (!$('#camara').hidden) {
-    cEsq.width = cEsq.clientWidth; cEsq.height = cEsq.clientHeight;
+  // vista previa: como mucho 15 fps y el lienzo solo se redimensiona si cambia de tamaño
+  if (!$('#camara').hidden && f.t - ultimaVista >= 66) {
+    ultimaVista = f.t;
+    if (cEsq.width !== cEsq.clientWidth || cEsq.height !== cEsq.clientHeight) { cEsq.width = cEsq.clientWidth; cEsq.height = cEsq.clientHeight; }
+    else xEsq.clearRect(0, 0, cEsq.width, cEsq.height);
     for (const m of f.hands) drawHand(xEsq, m.landmarks, cEsq.width, cEsq.height, { color: m === gestos.estado.mano ? '#C6FF3D' : '#888', lineWidth: 2, jointRadius: 2 });
   }
 }
